@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Building a home SOC lab with Wazuh on Ubuntu Server, enabling JSON archive logs, and verifying raw telemetry in Discover.">
+  <meta name="author" content="Oscar Cabrera">
+  <meta name="theme-color" content="#0d1117">
+  <title>Building a SOC Home Lab: Deploying Wazuh &amp; Enabling Archive Logs | Oscar Cabrera</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{color-scheme:dark;--bg:#0d1117;--surface:#161b22;--border:#30363d;--text:#e6edf3;--muted:#9da7b3;--blue:#58a6ff;--green:#3fb950;--code:#0a0e14;--mono:'JetBrains Mono',monospace;--sans:Inter,system-ui,sans-serif}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 var(--sans)}a{color:var(--blue)}a:hover{color:#8cc2ff}.site-header{border-bottom:1px solid var(--border);padding:1rem max(1.25rem,calc((100% - 900px)/2));display:flex;justify-content:space-between;align-items:center;gap:1rem}.brand{font:500 .85rem var(--mono);color:var(--green);text-decoration:none}.site-header nav{display:flex;gap:1.25rem;font: .75rem var(--mono)}.site-header nav a{text-decoration:none;color:var(--muted)}main{max-width:780px;margin:0 auto;padding:3.5rem 1.5rem 5rem}.eyebrow{font: .72rem var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--green)}h1,h2,h3{line-height:1.25}h1{font-size:clamp(2rem,5vw,3.2rem);letter-spacing:-.04em;margin:.75rem 0 1rem}h2{font-size:1.6rem;margin:2.8rem 0 1rem}h3{font-size:1.15rem;margin:1.7rem 0 .6rem}.dek{color:var(--muted);font-size:1.08rem;line-height:1.7}.meta{font: .72rem var(--mono);color:var(--muted);margin:1.5rem 0 2rem}.callout{border-left:3px solid var(--blue);background:var(--surface);padding:1rem 1.2rem;margin:1.5rem 0;border-radius:0 4px 4px 0}.specs{border-collapse:collapse;width:100%;margin:1rem 0 1.5rem;background:var(--surface);font-size:.92rem}.specs th,.specs td{text-align:left;padding:.65rem .8rem;border:1px solid var(--border)}.specs th{width:34%;font-weight:600;color:var(--muted)}pre{overflow:auto;background:var(--code);border:1px solid var(--border);border-radius:6px;padding:1rem 1.1rem;margin:1rem 0 1.5rem;font: .82rem/1.7 var(--mono);color:#d2e3fc}code{font-family:var(--mono);font-size:.88em;background:var(--surface);padding:.12em .35em;border-radius:3px}.steps{padding-left:1.25rem}.steps li{padding-left:.25rem;margin:.5rem 0}.post-nav{border-top:1px solid var(--border);margin-top:3rem;padding-top:1.5rem;display:flex;justify-content:space-between;gap:1rem}.post-nav a{text-decoration:none}.source{font-size:.9rem;color:var(--muted)}footer{border-top:1px solid var(--border);padding:1.5rem;text-align:center;color:var(--muted);font: .72rem var(--mono)}@media(max-width:600px){.site-header{align-items:flex-start;flex-direction:column}.site-header nav{flex-wrap:wrap;gap:.8rem}main{padding-top:2.5rem}.post-nav{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="https://oscarcc12.github.io/">[ oscar@seclab ]</a>
+    <nav aria-label="Main navigation">
+      <a href="https://oscarcc12.github.io/">Portfolio</a>
+      <a href="https://github.com/OSCARCC12">GitHub</a>
+      <a href="https://medium.com/@oscarecabrerap">Medium</a>
+    </nav>
+  </header>
+  <main>
+    <article>
+      <p class="eyebrow">Home SOC Lab · Part 1 · Wazuh</p>
+      <h1>Building a SOC Home Lab: Deploying Wazuh &amp; Enabling Archive Logs</h1>
+      <p class="dek">Setting up a Wazuh server on Ubuntu Server and enabling archive logs so the lab can retain and search raw event data—not only alerts.</p>
+      <p class="meta">By Oscar Cabrera · Security Operations · Wazuh</p>
+
+      <h2>Overview</h2>
+      <p>In the first part of my SOC home lab series, I set up Wazuh as the central security monitoring platform. Wazuh acts as a SIEM (Security Information and Event Management) and XDR (Extended Detection and Response) system: it collects data from computers on the network, evaluates events for threats, and presents alerts in a central dashboard.</p>
+      <p>The goal for Part 1 was to bring up the Wazuh server on an Ubuntu virtual machine and enable archive logs, allowing me to search raw telemetry in addition to security alerts.</p>
+
+      <h2>1. Set up the virtual machine</h2>
+      <p>I created a virtual machine in VMware Workstation to host the Wazuh manager with these specifications:</p>
+      <table class="specs">
+        <tbody>
+          <tr><th scope="row">Operating system</th><td>Ubuntu Server 24.04 LTS</td></tr>
+          <tr><th scope="row">CPU</th><td>2 cores</td></tr>
+          <tr><th scope="row">Memory</th><td>8 GB RAM</td></tr>
+          <tr><th scope="row">Storage</th><td>100 GB</td></tr>
+          <tr><th scope="row">Network</th><td>NAT mode</td></tr>
+        </tbody>
+      </table>
+      <p>After installing Ubuntu, I updated the system packages:</p>
+      <pre><code>sudo apt update &amp;&amp; sudo apt upgrade -y</code></pre>
+      <p>I also enabled SSH so I could administer the Ubuntu server from my host computer's terminal.</p>
+
+      <h2>2. Install the Wazuh server</h2>
+      <p>I used the official Wazuh quickstart installation script:</p>
+      <pre><code>curl -sO https://packages.wazuh.com/4.x/wazuh-install.sh &amp;&amp; sudo bash ./wazuh-install.sh -a</code></pre>
+      <p>When installation completed, the installer provided the dashboard credentials. I opened the dashboard at <code>https://&lt;server-ip&gt;</code> and confirmed that it loaded.</p>
+      <div class="callout"><strong>Credential safety:</strong> Keep the generated administrator password private. Do not publish it in screenshots, source files, or notes.</div>
+
+      <h2>3. Enable archive logs (raw telemetry)</h2>
+      <p>By default, Wazuh saves events that trigger security alerts. For this lab, I wanted to retain raw events as well, so I updated the manager configuration and Filebeat configuration.</p>
+      <h3>Update <code>ossec.conf</code></h3>
+      <p>I opened the Wazuh manager configuration:</p>
+      <pre><code>sudo nano /var/ossec/etc/ossec.conf</code></pre>
+      <p>In the <code>&lt;global&gt;</code> section, I enabled both archive options:</p>
+      <pre><code>&lt;global&gt;
+  &lt;logall&gt;yes&lt;/logall&gt;
+  &lt;logall_json&gt;yes&lt;/logall_json&gt;
+&lt;/global&gt;</code></pre>
+      <h3>Enable the archive input in Filebeat</h3>
+      <p>I opened the Filebeat configuration:</p>
+      <pre><code>sudo nano /etc/filebeat/filebeat.yml</code></pre>
+      <p>Under <code>wazuh.archives</code>, I set <code>enabled</code> to <code>true</code>:</p>
+      <pre><code>wazuh.archives:
+  enabled: true</code></pre>
+      <h3>Restart the services</h3>
+      <p>I restarted the manager and Filebeat to apply the configuration:</p>
+      <pre><code>sudo systemctl restart wazuh-manager
+sudo systemctl restart filebeat</code></pre>
+
+      <h2>Troubleshooting: the archive index pattern was missing</h2>
+      <p>When I tried to create the <code>wazuh-archives*</code> index pattern in the dashboard, it reported that the pattern did not match any indices.</p>
+      <p>I reviewed <code>ossec.conf</code> and found the issue: <code>&lt;logall&gt;</code> was set to <code>yes</code>, but <code>&lt;logall_json&gt;</code> was still set to <code>no</code>. Filebeat needs the JSON-formatted archive logs, so no archive data was reaching the indexer.</p>
+      <p>I changed the setting to <code>&lt;logall_json&gt;yes&lt;/logall_json&gt;</code>, restarted <code>wazuh-manager</code> and <code>filebeat</code>, then waited about a minute for new events to be generated. After that, the <code>wazuh-archives-4.x-*</code> index appeared in the dashboard.</p>
+
+      <h2>4. Verify archive data in Discover</h2>
+      <ol class="steps">
+        <li>Enter <code>wazuh-archives*</code> as the index pattern.</li>
+        <li>Select <code>@timestamp</code> as the time field.</li>
+        <li>Create the index pattern.</li>
+        <li>Open Discover, select <code>wazuh-archives*</code>, and confirm that raw events appear in the timeline.</li>
+      </ol>
+      <p>With archive events visible in Discover, the first stage of the lab was complete: Wazuh was running and storing searchable raw telemetry.</p>
+
+      <div class="post-nav">
+        <a href="https://oscarcc12.github.io/">← Back to portfolio</a>
+        <a href="https://medium.com/@oscar.cabrera1112/building-my-home-soc-lab-connecting-wazuh-agents-ingesting-sysmon-telemetry-part-2-6a69c85ae7f8?postPublishedType=initial">Continue to Part 2: Wazuh agents &amp; Sysmon →</a>
+      </div>
+      <p class="source">Originally published on <a href="https://medium.com/@oscarecabrerap/wazuh-soc-home-lab-fda0e8843e37">Medium</a>.</p>
+    </article>
+  </main>
+  <footer>Oscar Cabrera · Home SOC Lab Series</footer>
+</body>
+</html>
